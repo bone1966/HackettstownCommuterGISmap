@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hackettstown NJ Interactive Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: Georgia, serif; background: #f8f6f0; }
+  #map { width: 100%; height: 540px; }
+  .layer-control { background: white; border: 1px solid #ddd; border-radius: 6px; padding: 10px 14px; font-size: 13px; line-height: 2; box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
+  .layer-control h4 { font-size: 13px; font-weight: bold; color: #1f1b16; margin-bottom: 4px; letter-spacing: 0.03em; text-transform: uppercase; }
+  .layer-control label { display: flex; align-items: center; gap: 6px; cursor: pointer; color: #333; }
+  .layer-control input[type=checkbox] { accent-color: #f36f21; width: 14px; height: 14px; cursor: pointer; }
+  .popup-title { font-weight: bold; color: #f36f21; font-size: 14px; margin-bottom: 3px; }
+  .popup-addr { font-size: 12px; color: #555; margin-bottom: 2px; }
+  .popup-desc { font-size: 12px; color: #333; }
+  .map-legend { background: white; border: 1px solid #ddd; border-radius: 6px; padding: 8px 12px; font-size: 12px; line-height: 1.9; box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
+  .map-legend h4 { font-size: 12px; font-weight: bold; color: #1f1b16; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+  .legend-row { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex-shrink: 0; border: 2px solid rgba(0,0,0,0.2); }
+  .legend-sq { width: 14px; height: 10px; display: inline-block; flex-shrink: 0; border: 1px solid rgba(0,0,0,0.15); border-radius: 2px; }
+  .neighborhood-label { background: transparent; border: none; box-shadow: none; font-size: 11px; font-weight: bold; color: #444; text-shadow: 1px 1px 2px white, -1px -1px 2px white; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script>
+const map = L.map('map', { center: [40.852, -74.828], zoom: 14, zoomControl: true });
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors', maxZoom: 19 }).addTo(map);
+
+const neighborhoods = [
+  { name: "Brook Hollow", tier: "Premium", color: "#2d6a4f", coords: [[40.852,-74.843],[40.858,-74.843],[40.858,-74.833],[40.852,-74.833]], desc: "Premium — Colonials & bi-levels, $500K–$650K. Brook Hollow HOA, sidewalks, river views." },
+  { name: "College View", tier: "Premium", color: "#2d6a4f", coords: [[40.844,-74.832],[40.852,-74.832],[40.852,-74.824],[40.844,-74.824]], desc: "Premium — Split-levels & colonials, $480K–$580K. Near Centenary University & schools." },
+  { name: "Countryside", tier: "Premium", color: "#2d6a4f", coords: [[40.848,-74.820],[40.856,-74.820],[40.856,-74.812],[40.848,-74.812]], desc: "Premium — Larger lots, bi-levels & splits, $475K–$570K. Quiet streets, near hospital." },
+  { name: "Kenwood Village", tier: "Mid", color: "#457b9d", coords: [[40.842,-74.823],[40.850,-74.823],[40.850,-74.815],[40.842,-74.815]], desc: "Mid-tier — Bi-levels & ranches, $440K–$530K. Established neighborhood, near I-80." },
+  { name: "Downtown / Main St", tier: "Mid", color: "#457b9d", coords: [[40.851,-74.835],[40.856,-74.835],[40.856,-74.828],[40.851,-74.828]], desc: "Mid-tier — Mixed housing, walkable downtown. Breweries, dining, NJ Transit steps away." },
+  { name: "Valley View / Canal Way", tier: "Entry", color: "#e07a25", coords: [[40.847,-74.840],[40.853,-74.840],[40.853,-74.833],[40.847,-74.833]], desc: "Entry-level — Townhomes, $340K–$415K. Valley View Woods, Canal Way communities." },
+  { name: "Hackettstown Crossing", tier: "Mid", color: "#457b9d", coords: [[40.847,-74.836],[40.851,-74.836],[40.851,-74.831],[40.847,-74.831]], desc: "New construction townhomes (2023–2025), $530K–$575K. 3BR/2.5BA, HOA ~$274/mo. Walk to train & downtown." }
+];
+
+function makeIcon(color, symbol, size) {
+  size = size || 28;
+  return L.divIcon({ className: '', html: `<div style="background:${color};color:white;width:${size}px;height:${size}px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid rgba(255,255,255,0.8);box-shadow:0 2px 5px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;"><span style="transform:rotate(45deg);font-size:${size*0.45}px;line-height:1;">${symbol}</span></div>`, iconSize: [size,size], iconAnchor: [size/2,size], popupAnchor: [0,-size] });
+}
+const icons = { transit: makeIcon('#1a6b3a','🚂',30), hospital: makeIcon('#c0392b','🏥',30), school: makeIcon('#2471a3','🎓',26), worship: makeIcon('#6c3483','✝',26), fire: makeIcon('#ca6f1e','🚒',26) };
+
+const transitMarkers = [{ lat:40.8520, lng:-74.8347, name:"Hackettstown Train Station", addr:"498 Valentine St at Beatty St", desc:"NJ Transit — Morristown Line & Montclair-Boonton Line western terminus. Free parking 103 spaces." }];
+const hospitalMarkers = [{ lat:40.8617, lng:-74.8159, name:"Hackettstown Medical Center", addr:"651 Willow Grove St", desc:"Atlantic Health System. Full-service hospital, ER 24/7. | (908) 852-5100" }];
+const schoolMarkers = [
+  { lat:40.8436, lng:-74.8364, name:"Hatchery Hill Elementary", addr:"398 5th Ave", desc:"Grades PK–1 | (908) 852-8550" },
+  { lat:40.8632, lng:-74.8181, name:"Willow Grove Elementary", addr:"601 Willow Grove St", desc:"Grades 2–4 | (908) 852-2805" },
+  { lat:40.8500, lng:-74.8279, name:"Hackettstown Middle School", addr:"500 Washington St", desc:"Grades 5–8 | (908) 852-8554" },
+  { lat:40.8431, lng:-74.8297, name:"Hackettstown High School", addr:"599 Warren St", desc:"Grades 9–12 | (908) 852-8150" }
+];
+const worshipMarkers = [
+  { lat:40.8527, lng:-74.8286, name:"First Presbyterian Church", addr:"360 Main St", desc:"Presbyterian | (908) 852-1886" },
+  { lat:40.8494, lng:-74.8306, name:"St. Mary's Catholic Church", addr:"225 High St", desc:"Roman Catholic | (908) 852-0762" },
+  { lat:40.8519, lng:-74.8338, name:"First United Methodist Church", addr:"101 Church St", desc:"Methodist | (908) 852-4932" }
+];
+const fireMarkers = [{ lat:40.8524, lng:-74.8307, name:"Hackettstown Fire Dept.", addr:"215 Washington St", desc:"Volunteer Fire Department | (908) 852-3700" }];
+
+function makePopup(d) { return `<div class="popup-title">${d.name}</div><div class="popup-addr">${d.addr}</div><div class="popup-desc">${d.desc}</div>`; }
+
+const neighborhoodLayer = L.layerGroup();
+neighborhoods.forEach(n => {
+  const poly = L.polygon(n.coords, { color:n.color, fillColor:n.color, fillOpacity:0.18, weight:2, dashArray:'4 3' });
+  poly.bindPopup(`<div class="popup-title" style="color:${n.color}">${n.name}</div><div class="popup-addr" style="font-size:11px;color:#888;">${n.tier} tier</div><div class="popup-desc">${n.desc}</div>`);
+  const center = poly.getBounds().getCenter();
+  const label = L.marker(center, { icon: L.divIcon({ className:'neighborhood-label', html:`<span>${n.name}</span>`, iconAnchor:[40,8] }), interactive:false });
+  neighborhoodLayer.addLayer(poly);
+  neighborhoodLayer.addLayer(label);
+});
+
+const transitLayer = L.layerGroup();
+transitMarkers.forEach(m => L.marker([m.lat,m.lng],{icon:icons.transit}).bindPopup(makePopup(m)).addTo(transitLayer));
+const hospitalLayer = L.layerGroup();
+hospitalMarkers.forEach(m => L.marker([m.lat,m.lng],{icon:icons.hospital}).bindPopup(makePopup(m)).addTo(hospitalLayer));
+const schoolLayer = L.layerGroup();
+schoolMarkers.forEach(m => L.marker([m.lat,m.lng],{icon:icons.school}).bindPopup(makePopup(m)).addTo(schoolLayer));
+const worshipLayer = L.layerGroup();
+worshipMarkers.forEach(m => L.marker([m.lat,m.lng],{icon:icons.worship}).bindPopup(makePopup(m)).addTo(worshipLayer));
+const fireLayer = L.layerGroup();
+fireMarkers.forEach(m => L.marker([m.lat,m.lng],{icon:icons.fire}).bindPopup(makePopup(m)).addTo(fireLayer));
+
+neighborhoodLayer.addTo(map);
+transitLayer.addTo(map);
+hospitalLayer.addTo(map);
+schoolLayer.addTo(map);
+
+const LayerControlPanel = L.Control.extend({
+  options: { position:'topright' },
+  onAdd: function() {
+    const div = L.DomUtil.create('div','layer-control');
+    L.DomEvent.disableClickPropagation(div);
+    div.innerHTML = `<h4>Map Layers</h4>
+      <label><input type="checkbox" id="chk-neighborhoods" checked> Neighborhoods</label>
+      <label><input type="checkbox" id="chk-schools" checked> Schools</label>
+      <label><input type="checkbox" id="chk-hospital" checked> Hospital</label>
+      <label><input type="checkbox" id="chk-transit" checked> Train Station</label>
+      <label><input type="checkbox" id="chk-worship"> Places of Worship</label>
+      <label><input type="checkbox" id="chk-fire"> Fire Department</label>`;
+    return div;
+  }
+});
+new LayerControlPanel().addTo(map);
+
+setTimeout(() => {
+  const layers = { 'chk-neighborhoods':neighborhoodLayer, 'chk-schools':schoolLayer, 'chk-hospital':hospitalLayer, 'chk-transit':transitLayer, 'chk-worship':worshipLayer, 'chk-fire':fireLayer };
+  Object.entries(layers).forEach(([id,layer]) => {
+    const cb = document.getElementById(id);
+    if (!cb) return;
+    cb.addEventListener('change', () => { cb.checked ? layer.addTo(map) : map.removeLayer(layer); });
+  });
+}, 100);
+
+const Legend = L.Control.extend({
+  options: { position:'bottomleft' },
+  onAdd: function() {
+    const div = L.DomUtil.create('div','map-legend');
+    div.innerHTML = `<h4>Neighborhood Tiers</h4>
+      <div class="legend-row"><span class="legend-sq" style="background:#2d6a4f55;border-color:#2d6a4f"></span> Premium ($475K–$650K)</div>
+      <div class="legend-row"><span class="legend-sq" style="background:#457b9d55;border-color:#457b9d"></span> Mid ($430K–$580K)</div>
+      <div class="legend-row"><span class="legend-sq" style="background:#e07a2555;border-color:#e07a25"></span> Entry ($340K–$430K)</div>
+      <div style="margin-top:6px;">
+        <div class="legend-row"><span class="legend-dot" style="background:#1a6b3a"></span> NJ Transit Station</div>
+        <div class="legend-row"><span class="legend-dot" style="background:#c0392b"></span> Hospital</div>
+        <div class="legend-row"><span class="legend-dot" style="background:#2471a3"></span> School</div>
+      </div>`;
+    return div;
+  }
+});
+new Legend().addTo(map);
+</script>
+</body>
+</html>
